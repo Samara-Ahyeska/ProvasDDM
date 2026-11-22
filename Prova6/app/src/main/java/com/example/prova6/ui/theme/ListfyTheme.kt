@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 val ScreenBackground = Color(0xFFF6F5F0)
-val CardSurface = Color(0xFFFCFBF7)
+val CardSurface = Color(0xFFEAE9A9)
 val CardBorderColor = Color(0xFFECEAE2)
 val ForestGreen = Color(0xFF1F6343)
 val AlertRed = Color(0xFFC62828)

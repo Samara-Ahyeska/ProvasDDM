@@ -1,54 +1,72 @@
 package com.example.prova6.data
 
 import com.example.prova6.model.PantryItem
-import com.example.prova6.model.PantryLevel
+import com.example.prova6.model.StorageCategory
 
 object PantryMock {
-    val locations = listOf("Todos", "Geladeira", "Armário Seco", "Balcão", "Banheiro", "Lavanderia")
+
+    fun initialStorages(): List<StorageCategory> = listOf(
+        StorageCategory(id = "geladeira", name = "Geladeira"),
+        StorageCategory(id = "armario_seco", name = "Armário seco"),
+        StorageCategory(id = "balcao", name = "Balcão"),
+        StorageCategory(id = "lavanderia", name = "Lavanderia")
+    )
 
     fun initialItems(): List<PantryItem> = listOf(
         PantryItem(
-            id = "1",
+            id = "leite",
             name = "Leite integral",
-            location = "Geladeira",
-            defaultQuantityLabel = "padrão 6 un",
-            level = PantryLevel.OUT_OF_STOCK,
-            isExpanded = true
+            aisleName = "Frios e laticínios",
+            storageId = "geladeira",
+            storageName = "Geladeira",
+            unitSymbol = "un",
+            standardPurchaseQuantity = 4,
+            currentQuantity = 0, // 0% -> Esgotado
+            estimatedUnitPrice = 5.29
         ),
         PantryItem(
-            id = "2",
-            name = "Ovos",
-            location = "Geladeira",
-            defaultQuantityLabel = "padrão 12 un",
-            level = PantryLevel.MEDIUM
-        ),
-        PantryItem(
-            id = "3",
+            id = "arroz",
             name = "Arroz 5 kg",
-            location = "Armário Seco",
-            defaultQuantityLabel = "padrão 1 un",
-            level = PantryLevel.LOW
+            aisleName = "Mercearia (seca e líquida)",
+            storageId = "armario_seco",
+            storageName = "Armário seco",
+            unitSymbol = "pct",
+            standardPurchaseQuantity = 4,
+            currentQuantity = 1, // 25% -> Baixo
+            estimatedUnitPrice = 29.90
         ),
         PantryItem(
-            id = "4",
-            name = "Café",
-            location = "Armário Seco",
-            defaultQuantityLabel = "padrão 2 un",
-            level = PantryLevel.FULL
+            id = "cafe",
+            name = "Café torrado",
+            aisleName = "Mercearia (seca e líquida)",
+            storageId = "armario_seco",
+            storageName = "Armário seco",
+            unitSymbol = "pct",
+            standardPurchaseQuantity = 2,
+            currentQuantity = 1, // 50% -> Médio
+            estimatedUnitPrice = 18.50
         ),
         PantryItem(
-            id = "5",
-            name = "Papel higiênico",
-            location = "Banheiro",
-            defaultQuantityLabel = "padrão 12 rolos",
-            level = PantryLevel.OUT_OF_STOCK
+            id = "frutas",
+            name = "Bananas",
+            aisleName = "Hortifrúti",
+            storageId = "balcao",
+            storageName = "Balcão",
+            unitSymbol = "un",
+            standardPurchaseQuantity = 5,
+            currentQuantity = 4, // 80% -> Cheio
+            estimatedUnitPrice = 6.40
         ),
         PantryItem(
-            id = "6",
-            name = "Detergente",
-            location = "Lavanderia",
-            defaultQuantityLabel = "padrão 3 un",
-            level = PantryLevel.LOW
+            id = "detergente",
+            name = "Detergente líquido",
+            aisleName = "Limpeza",
+            storageId = "lavanderia",
+            storageName = "Lavanderia",
+            unitSymbol = "un",
+            standardPurchaseQuantity = 4,
+            currentQuantity = 1, // 25% -> Baixo
+            estimatedUnitPrice = 2.89
         )
     )
 }

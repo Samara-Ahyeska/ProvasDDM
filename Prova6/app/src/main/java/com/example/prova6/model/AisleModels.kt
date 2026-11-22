@@ -5,10 +5,19 @@ enum class AisleGroup(val title: String) {
     NON_FOOD("Não alimentos")
 }
 
+enum class AisleFilter(val label: String) {
+    ALL("Todos"),
+    FOOD("Alimentos e bebidas"),
+    NON_FOOD("Não alimentos")
+}
+
 data class AisleProductTemplate(
     val id: String,
     val aisleId: String,
     val name: String,
+    val category: MeasurementCategory = MeasurementCategory.QUANTITY,
+    val unitSymbol: String = "un",
+    val amount: Double = 1.0,
     val defaultQuantityLabel: String,
     val estimatedPrice: Double
 )

@@ -3,11 +3,11 @@ package com.example.prova6.data
 import com.example.prova6.model.AisleGroup
 import com.example.prova6.model.AisleProductTemplate
 import com.example.prova6.model.MarketAisleCard
+import com.example.prova6.model.MeasurementCategory
 
 object AislesMock {
 
     fun initialAisles(): List<MarketAisleCard> = listOf(
-        // Alimentos e bebidas
         MarketAisleCard(
             id = "hortifruti",
             name = "Hortifrúti",
@@ -62,8 +62,6 @@ object AislesMock {
             description = "Itens integrais, sem glúten, sem lactose, orgânicos ou suplementos.",
             group = AisleGroup.FOOD_AND_DRINKS
         ),
-
-        // Não alimentos
         MarketAisleCard(
             id = "higiene_perfumaria",
             name = "Higiene e perfumaria",
@@ -91,21 +89,21 @@ object AislesMock {
     )
 
     fun initialProducts(): List<AisleProductTemplate> = listOf(
-        AisleProductTemplate("p1", "hortifruti", "Tomate", "2 un", 7.49),
-        AisleProductTemplate("p2", "hortifruti", "Banana nanica", "1 dz", 5.90),
-        AisleProductTemplate("p3", "padaria_confeitaria", "Pão de forma", "1 un", 8.50),
-        AisleProductTemplate("p4", "acougue_peixaria", "Peito de frango", "1 kg", 19.90),
-        AisleProductTemplate("p5", "frios_laticinios", "Leite integral", "6 un", 5.29),
-        AisleProductTemplate("p6", "frios_laticínios", "Queijo muçarela", "200 g", 9.80),
-        AisleProductTemplate("p7", "congelados", "Polpa de fruta", "400 g", 8.90),
-        AisleProductTemplate("p8", "mercearia", "Arroz 5 kg", "1 un", 29.90),
-        AisleProductTemplate("p9", "mercearia", "Café torrado e moído", "500 g", 18.50),
-        AisleProductTemplate("p10", "bebidas_adega", "Suco de uva integral", "1,5 L", 14.90),
-        AisleProductTemplate("p11", "rotisserie", "Frango assado inteiro", "1 un", 36.00),
-        AisleProductTemplate("p12", "saudaveis", "Pão integral sem glúten", "1 un", 16.40),
-        AisleProductTemplate("p13", "higiene_perfumaria", "Creme dental", "2 un", 6.50),
-        AisleProductTemplate("p14", "limpeza", "Detergente líquido", "500 ml", 2.89),
-        AisleProductTemplate("p15", "bazar_utilidades", "Pote organizador hermético", "2 un", 22.00),
-        AisleProductTemplate("p16", "pet_shop", "Ração seca", "3 kg", 44.90)
+        AisleProductTemplate("p1", "hortifruti", "Tomate", MeasurementCategory.QUANTITY, "un", 2.0, "2 un", 7.49),
+        AisleProductTemplate("p2", "hortifruti", "Banana nanica", MeasurementCategory.QUANTITY, "dz", 1.0, "1 dz", 5.90),
+        AisleProductTemplate("p3", "padaria_confeitaria", "Pão de forma", MeasurementCategory.QUANTITY, "un", 1.0, "1 un", 8.50),
+        AisleProductTemplate("p4", "acougue_peixaria", "Peito de frango", MeasurementCategory.WEIGHT, "kg", 1.0, "1 kg", 19.90),
+        AisleProductTemplate("p5", "frios_laticinios", "Leite integral", MeasurementCategory.VOLUME, "L", 1.0, "1 L", 5.29),
+        AisleProductTemplate("p6", "frios_laticinios", "Queijo muçarela", MeasurementCategory.WEIGHT, "g", 200.0, "200 g", 9.80),
+        AisleProductTemplate("p7", "congelados", "Polpa de fruta", MeasurementCategory.WEIGHT, "g", 400.0, "400 g", 8.90),
+        AisleProductTemplate("p8", "mercearia", "Arroz 5 kg", MeasurementCategory.WEIGHT, "kg", 5.0, "5 kg", 29.90),
+        AisleProductTemplate("p9", "mercearia", "Café torrado e moído", MeasurementCategory.WEIGHT, "g", 500.0, "500 g", 18.50),
+        AisleProductTemplate("p10", "bebidas_adega", "Suco de uva integral", MeasurementCategory.VOLUME, "L", 1.5, "1,5 L", 14.90),
+        AisleProductTemplate("p11", "rotisserie", "Frango assado inteiro", MeasurementCategory.QUANTITY, "un", 1.0, "1 un", 36.00),
+        AisleProductTemplate("p12", "saudaveis", "Pão integral sem glúten", MeasurementCategory.QUANTITY, "un", 1.0, "1 un", 16.40),
+        AisleProductTemplate("p13", "higiene_perfumaria", "Creme dental", MeasurementCategory.QUANTITY, "un", 2.0, "2 un", 6.50),
+        AisleProductTemplate("p14", "limpeza", "Detergente líquido", MeasurementCategory.VOLUME, "ml", 500.0, "500 ml", 2.89),
+        AisleProductTemplate("p15", "bazar_utilidades", "Pote organizador hermético", MeasurementCategory.QUANTITY, "un", 2.0, "2 un", 22.00),
+        AisleProductTemplate("p16", "pet_shop", "Ração seca", MeasurementCategory.WEIGHT, "kg", 3.0, "3 kg", 44.90)
     )
 }

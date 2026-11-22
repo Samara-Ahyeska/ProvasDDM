@@ -1,10 +1,8 @@
 package com.example.prova6.repository
 
-import com.example.prova6.data.Overview
-import com.example.prova6.model.OverviewSummary
+import com.example.prova6.data.OverviewMock
+import com.example.prova6.model.OverviewUiState
 
 class OverviewRepository {
-    fun getOverviewSummary(): OverviewSummary {
-        return Overview.initialSummary()
-    }
+    fun getOverviewState(): OverviewUiState = OverviewMock.initialState()
 }

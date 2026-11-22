@@ -33,3 +33,9 @@ data class ShoppingListSummary(
         return "R$ " + String.format(locale, "%.2f", estimatedTotal)
     }
 }
+
+data class NamedShoppingList(
+    val id: String,
+    val nickname: String,
+    val summary: ShoppingListSummary
+)
