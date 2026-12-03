@@ -325,7 +325,7 @@ fun MetricsScreen(
 
     val bottomTabs = listOf(
         MetricsBottomTab("Início", Icons.Rounded.Home),
-        MetricsBottomTab("Despesa", Icons.Rounded.Inventory2),
+        MetricsBottomTab("Despensa", Icons.Rounded.Inventory2),
         MetricsBottomTab("Lista", Icons.AutoMirrored.Rounded.FormatListBulleted),
         MetricsBottomTab("Métricas", Icons.Rounded.QueryStats),
         MetricsBottomTab("Carrinho", Icons.Rounded.ShoppingCart)

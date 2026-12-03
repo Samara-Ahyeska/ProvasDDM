@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.prova6.data.AislesMock
 import com.example.prova6.data.PantryMock
 import com.example.prova6.model.PantryItem
 import com.example.prova6.model.PantryStockStatus
@@ -104,17 +105,35 @@ private data class PantryBottomTab(
     val icon: ImageVector
 )
 
+private fun parsePantryUnitPrice(raw: String): Double {
+    val cleaned = raw
+        .replace("R$", "", ignoreCase = true)
+        .trim()
+        .replace(" ", "")
+    if (cleaned.isEmpty()) return 0.0
+
+    val normalized = if (cleaned.contains(",") && cleaned.contains(".")) {
+        cleaned.replace(".", "").replace(",", ".")
+    } else {
+        cleaned.replace(",", ".")
+    }
+    return normalized.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantryRoute(
     items: List<PantryItem> = remember { PantryMock.initialItems() },
     storages: List<StorageCategory> = remember { PantryMock.initialStorages() },
+    availableAisles: List<String> = remember { AislesMock.initialAisles().map { it.name } },
     isDarkMode: Boolean = false,
+    onAddStorage: (StorageCategory) -> Unit = {},
+    onAddPantryItem: (PantryItem) -> Unit = {},
     onUpdatePantryItemQuantity: (itemId: String, newQuantity: Int) -> Unit = { _, _ -> },
     onNavigateToTab: (Int) -> Unit = {}
 ) {
-    var localItems by remember(items) { mutableStateOf(items) }
-    var localStorages by remember(storages) { mutableStateOf(storages) }
+    var localItems by remember { mutableStateOf(items) }
+    var localStorages by remember { mutableStateOf(storages) }
     var selectedStorageId by remember { mutableStateOf<String?>(null) }
     var selectedItemForDetail by remember { mutableStateOf<PantryItem?>(null) }
 
@@ -122,15 +141,43 @@ fun PantryRoute(
     var isNewStorageDialogOpen by remember { mutableStateOf(false) }
     var isNewProductDialogOpen by remember { mutableStateOf(false) }
 
-    val activeItems = remember(items, localItems) {
-        if (localItems.isNotEmpty()) localItems else items
+    val mergedItems = remember(items, localItems) {
+        val byId = linkedMapOf<String, PantryItem>()
+        items.forEach { byId[it.id] = it }
+        localItems.forEach { local ->
+            val external = byId[local.id]
+            byId[local.id] = if (external != null) {
+                local.copy(
+                    currentQuantity = external.currentQuantity,
+                    standardPurchaseQuantity = external.standardPurchaseQuantity,
+                    estimatedUnitPrice = if (external.estimatedUnitPrice > 0.0) {
+                        external.estimatedUnitPrice
+                    } else {
+                        local.estimatedUnitPrice
+                    },
+                    storageId = local.storageId,
+                    storageName = local.storageName,
+                    aisleName = local.aisleName
+                )
+            } else {
+                local
+            }
+        }
+        byId.values.toList()
     }
 
-    val filteredItems = remember(activeItems, selectedStorageId) {
+    val mergedStorages = remember(storages, localStorages) {
+        val byId = linkedMapOf<String, StorageCategory>()
+        storages.forEach { byId[it.id] = it }
+        localStorages.forEach { byId[it.id] = it }
+        byId.values.toList()
+    }
+
+    val filteredItems = remember(mergedItems, selectedStorageId) {
         if (selectedStorageId == null) {
-            activeItems
+            mergedItems
         } else {
-            activeItems.filter { it.storageId == selectedStorageId }
+            mergedItems.filter { it.storageId == selectedStorageId }
         }
     }
 
@@ -140,7 +187,7 @@ fun PantryRoute(
     val purpleBorder = if (isDarkMode) PantryDarkPurpleBorder else LightPurpleBorder
 
     PantryScreen(
-        storages = localStorages,
+        storages = mergedStorages,
         items = filteredItems,
         selectedStorageId = selectedStorageId,
         selectedTab = 1,
@@ -214,10 +261,12 @@ fun PantryRoute(
             onSave = { name ->
                 val clean = name.trim()
                 if (clean.isNotEmpty()) {
-                    localStorages = localStorages + StorageCategory(
+                    val createdStorage = StorageCategory(
                         id = "storage_${System.currentTimeMillis()}",
                         name = clean
                     )
+                    localStorages = localStorages + createdStorage
+                    onAddStorage(createdStorage)
                 }
                 isNewStorageDialogOpen = false
             }
@@ -226,11 +275,13 @@ fun PantryRoute(
 
     if (isNewProductDialogOpen) {
         NewPantryProductDialog(
-            storages = localStorages,
+            storages = mergedStorages,
+            availableAisles = availableAisles,
             isDarkMode = isDarkMode,
             onDismiss = { isNewProductDialogOpen = false },
             onSave = { newProduct ->
                 localItems = localItems + newProduct
+                onAddPantryItem(newProduct)
                 onUpdatePantryItemQuantity(newProduct.id, newProduct.safeCurrentQuantity)
                 isNewProductDialogOpen = false
             }
@@ -283,7 +334,7 @@ fun PantryScreen(
 
     val bottomTabs = listOf(
         PantryBottomTab("Início", Icons.Rounded.Home),
-        PantryBottomTab("Despesa", Icons.Rounded.Inventory2),
+        PantryBottomTab("Despensa", Icons.Rounded.Inventory2),
         PantryBottomTab("Lista", Icons.AutoMirrored.Rounded.FormatListBulleted),
         PantryBottomTab("Métricas", Icons.Rounded.QueryStats),
         PantryBottomTab("Carrinho", Icons.Rounded.ShoppingCart)
@@ -478,7 +529,7 @@ private fun PantryItemCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${item.storageName} · ${item.formattedQuantity()}",
+                    text = "${item.storageName} · ${item.aisleName} · ${item.formattedQuantity()}",
                     color = secondaryText,
                     fontSize = 13.sp
                 )
@@ -628,7 +679,7 @@ private fun PantryItemDetailSheet(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${item.storageName} · Padrão: ${item.safeStandard} ${item.unitSymbol}",
+                    text = "${item.storageName} · ${item.aisleName} · Padrão: ${item.safeStandard} ${item.unitSymbol}",
                     color = secondaryText,
                     fontSize = 13.sp
                 )
@@ -826,15 +877,19 @@ private fun NewStorageDialog(
 @Composable
 private fun NewPantryProductDialog(
     storages: List<StorageCategory>,
+    availableAisles: List<String>,
     isDarkMode: Boolean,
     onDismiss: () -> Unit,
     onSave: (PantryItem) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
+    var aisleName by remember { mutableStateOf("") }
     var unitSymbol by remember { mutableStateOf("un") }
     var standardText by remember { mutableStateOf("4") }
-    var currentText by remember { mutableStateOf("1") }
+    var currentText by remember { mutableStateOf("0") }
+    var unitPriceText by remember { mutableStateOf("") }
     var selectedStorage by remember { mutableStateOf(storages.firstOrNull()) }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
     val surfaceColor = if (isDarkMode) PantryDarkSurface else PureWhiteSurface
     val fieldBg = if (isDarkMode) PantryDarkChip else PureWhiteSurface
@@ -865,11 +920,21 @@ private fun NewPantryProductDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Nome do produto") },
+                    onValueChange = {
+                        name = it
+                        validationError = null
+                    },
+                    label = { Text("Nome do produto *") },
                     singleLine = true,
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = "Local de armazenamento",
+                    color = secondaryText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -882,6 +947,37 @@ private fun NewPantryProductDialog(
                             textColor = primaryText,
                             onClick = { selectedStorage = st }
                         )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = aisleName,
+                    onValueChange = {
+                        aisleName = it
+                        validationError = null
+                    },
+                    label = { Text("Corredor *") },
+                    placeholder = { Text("Ex.: Grãos e massas", color = secondaryText) },
+                    singleLine = true,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (availableAisles.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(availableAisles, key = { it }) { aisle ->
+                            StorageFilterChip(
+                                label = aisle,
+                                selected = aisleName.trim().equals(aisle, ignoreCase = true),
+                                unselectedColor = chipUnselected,
+                                unselectedBorder = chipBorder,
+                                textColor = primaryText,
+                                onClick = {
+                                    aisleName = aisle
+                                    validationError = null
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -906,37 +1002,74 @@ private fun NewPantryProductDialog(
                     )
                 }
 
-                OutlinedTextField(
-                    value = unitSymbol,
-                    onValueChange = { unitSymbol = it },
-                    label = { Text("Unidade (un, pct, kg, L...)") },
-                    singleLine = true,
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = unitSymbol,
+                        onValueChange = { unitSymbol = it },
+                        label = { Text("Unidade (un, pct, kg, L...)") },
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = unitPriceText,
+                        onValueChange = { raw ->
+                            if (raw.all { c -> c.isDigit() || c == ',' || c == '.' || c == 'R' || c == '$' || c == ' ' }) {
+                                unitPriceText = raw
+                                validationError = null
+                            }
+                        },
+                        label = { Text("Valor (R$)") },
+                        placeholder = { Text("0,00", color = secondaryText) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        colors = fieldColors,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                validationError?.let { msg ->
+                    Text(
+                        text = msg,
+                        color = if (isDarkMode) Color(0xFFFF8A80) else AlertRed,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
                     val cleanName = name.trim()
-                    if (cleanName.isNotEmpty()) {
-                        val chosen = selectedStorage ?: StorageCategory("armario_seco", "Armário seco")
-                        val std = (standardText.toIntOrNull() ?: 1).coerceAtLeast(1)
-                        val cur = (currentText.toIntOrNull() ?: 0).coerceAtLeast(0)
-                        onSave(
-                            PantryItem(
-                                id = "pantry_${System.currentTimeMillis()}",
-                                name = cleanName,
-                                aisleName = chosen.name,
-                                storageId = chosen.id,
-                                storageName = chosen.name,
-                                unitSymbol = unitSymbol.trim().ifBlank { "un" },
-                                currentQuantity = cur,
-                                standardPurchaseQuantity = std,
-                                estimatedUnitPrice = 0.0
+                    val cleanAisle = aisleName.trim()
+                    when {
+                        cleanName.isEmpty() -> {
+                            validationError = "Informe o nome do produto."
+                        }
+                        cleanAisle.isEmpty() -> {
+                            validationError = "Selecione ou digite o corredor do produto."
+                        }
+                        else -> {
+                            val chosen = selectedStorage ?: storages.firstOrNull()
+                            ?: StorageCategory("armario_seco", "Armário seco")
+                            val std = (standardText.toIntOrNull() ?: 1).coerceAtLeast(1)
+                            val cur = (currentText.toIntOrNull() ?: 0).coerceAtLeast(0)
+                            val parsedPrice = parsePantryUnitPrice(unitPriceText)
+                            onSave(
+                                PantryItem(
+                                    id = "pantry_${System.currentTimeMillis()}",
+                                    name = cleanName,
+                                    aisleName = cleanAisle,
+                                    storageId = chosen.id,
+                                    storageName = chosen.name,
+                                    unitSymbol = unitSymbol.trim().ifBlank { "un" },
+                                    currentQuantity = cur,
+                                    standardPurchaseQuantity = std,
+                                    estimatedUnitPrice = parsedPrice
+                                )
                             )
-                        )
+                        }
                     }
                 },
                 colors = ButtonDefaults.buttonColors(

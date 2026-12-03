@@ -77,6 +77,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.prova6.model.NextPurchaseSchedule
@@ -282,10 +283,10 @@ fun OverviewScreen(
 ) {
     val bottomTabs = listOf(
         OverviewBottomTab("Início", Icons.Rounded.Home),
-        OverviewBottomTab("Despesa", Icons.Rounded.Inventory2),
+        OverviewBottomTab("Despensa", Icons.Rounded.Inventory2),
         OverviewBottomTab("Lista", Icons.AutoMirrored.Rounded.FormatListBulleted),
         OverviewBottomTab("Métricas", Icons.Rounded.QueryStats),
-        OverviewBottomTab("Mod. Mercado", Icons.Rounded.ShoppingCart)
+        OverviewBottomTab("Carrinho", Icons.Rounded.ShoppingCart)
     )
 
     val screenBg = if (isDarkMode) DarkBackground else CreamBackground
@@ -545,14 +546,17 @@ private fun NextPurchaseCard(
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "Próxima compra (estimativa)",
                     color = secondaryText,
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
 
                 Surface(
@@ -575,7 +579,10 @@ private fun NextPurchaseCard(
                             text = if (scheduledDateText == null) "Calendário" else "Alterar data",
                             color = ForestGreen,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
                         )
                     }
                 }
@@ -838,109 +845,82 @@ private fun RestockSectionCard(
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(vertical = 14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = "Precisam de reposição",
-                color = secondaryText,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 16.dp)
+                color = primaryText,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             if (items.isEmpty()) {
                 Text(
-                    text = "Nenhum produto esgotado ou em falta no momento.",
+                    text = "Tudo em dia por aqui! Nenhum item crítico no momento.",
                     color = secondaryText,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    fontSize = 13.sp
                 )
             } else {
                 items.forEachIndexed { index, product ->
-                    RestockProductRow(
-                        product = product,
-                        badgeColor = badgeColor,
-                        primaryText = primaryText,
-                        secondaryText = secondaryText,
-                        onClick = { onProductClick(product) }
-                    )
+                    val isOut = product.status == StockStatus.OUT_OF_STOCK
+                    val statusLabel = if (isOut) "Esgotado" else "Baixo"
+                    val statusColor = if (isOut) secondaryText else AlertRed
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onProductClick(product) }
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = product.name,
+                                color = primaryText,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = product.location,
+                                color = secondaryText,
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(badgeColor)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(statusColor)
+                            )
+                            Text(
+                                text = statusLabel,
+                                color = primaryText,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
                     if (index < items.lastIndex) {
-                        HorizontalDivider(
-                            color = dividerColor,
-                            thickness = 1.dp,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
+                        HorizontalDivider(color = dividerColor, thickness = 1.dp)
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RestockProductRow(
-    product: RestockProduct,
-    badgeColor: Color,
-    primaryText: Color,
-    secondaryText: Color,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = product.name,
-                color = primaryText,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = product.location,
-                color = secondaryText,
-                fontSize = 13.sp
-            )
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Surface(
-            shape = CircleShape,
-            color = badgeColor
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (product.status == StockStatus.OUT_OF_STOCK) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .border(2.dp, secondaryText, CircleShape)
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(AlertRed)
-                    )
-                }
-                Text(
-                    text = product.status.label,
-                    color = primaryText,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
             }
         }
     }
@@ -952,129 +932,68 @@ private fun RestockProductDetailSheet(
     isDarkMode: Boolean,
     onClose: () -> Unit
 ) {
-    val cardColor = if (isDarkMode) DarkBadgeSurface else GrayCardSurface
     val primaryText = if (isDarkMode) DarkTextPrimary else TextPrimary
     val secondaryText = if (isDarkMode) DarkTextSecondary else TextSecondary
-    val dividerColor = if (isDarkMode) DarkDivider else DividerSoft
+    val infoSurface = if (isDarkMode) DarkBadgeSurface else CreamBackground
+    val locale = remember { Locale.forLanguageTag("pt-BR") }
+    val unitPriceFormatted = remember(product.estimatedUnitPrice, locale) {
+        "R$ " + String.format(locale, "%.2f", product.estimatedUnitPrice)
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
-            .padding(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = product.name,
-                color = primaryText,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = onClose) {
-                Text(
-                    text = "Fechar",
-                    color = ForestGreen,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
+        Text(
+            text = product.name,
+            color = primaryText,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = "${product.location} · Corredor ${product.aisleName}",
+            color = secondaryText,
+            fontSize = 13.sp
+        )
 
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = cardColor,
+            shape = RoundedCornerShape(14.dp),
+            color = infoSurface,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Corredor",
-                        color = secondaryText,
-                        fontSize = 13.sp
-                    )
-                    Text(
-                        text = product.aisleName,
-                        color = primaryText,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                HorizontalDivider(color = dividerColor, thickness = 1.dp)
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Local na despensa",
-                        color = secondaryText,
-                        fontSize = 13.sp
-                    )
-                    Text(
-                        text = product.location,
-                        color = primaryText,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
-
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = SoftTint,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "Status atual",
-                    color = secondaryText,
-                    fontSize = 13.sp
+                    text = "Atual: ${product.currentQuantity} ${product.unitSymbol} · Padrão: ${product.standardPurchaseQuantity} ${product.unitSymbol}",
+                    color = primaryText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = "${product.status.label} (${product.currentQuantity}/${product.standardPurchaseQuantity} ${product.unitSymbol})",
-                    color = ForestGreen,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
+                    text = "Preço unitário estimado: $unitPriceFormatted",
+                    color = secondaryText,
+                    fontSize = 13.sp
                 )
             }
         }
 
         Button(
             onClick = onClose,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = NavbarBlue,
                 contentColor = Color.White
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .height(46.dp)
         ) {
-            Text(
-                text = "Entendido",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+            Text("Fechar", fontWeight = FontWeight.SemiBold)
         }
     }
 }

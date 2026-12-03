@@ -3,6 +3,7 @@
 
 package com.example.prova6.ui.navigation
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
@@ -18,9 +19,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,7 +51,9 @@ import com.example.prova6.model.PantryItem
 import com.example.prova6.model.ShoppingListItem
 import com.example.prova6.model.ShoppingListSummary
 import com.example.prova6.model.ShoppingSection
+import com.example.prova6.model.StorageCategory
 import com.example.prova6.repository.AuthRepository
+import com.example.prova6.repository.PantryRepository
 import com.example.prova6.ui.screens.AislesRoute
 import com.example.prova6.ui.screens.ManualItemBottomSheetContent
 import com.example.prova6.ui.screens.MarketModeRoute
@@ -61,6 +66,10 @@ import com.example.prova6.ui.screens.ShoppingListScreen
 import com.example.prova6.ui.theme.CardSurface
 import com.example.prova6.ui.theme.TextPrimary
 import com.example.prova6.ui.theme.TextSecondary
+import java.text.Normalizer
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
 object ListfyRoutes {
     const val AUTH = "auth"
@@ -73,6 +82,11 @@ object ListfyRoutes {
     const val PROFILE = "profile"
 }
 
+private const val AISLES_PREFS_NAME = "listfy_aisles_persistence"
+private const val KEY_AISLES_JSON = "aisles_json"
+private const val KEY_AISLES_INITIALIZED = "aisles_initialized"
+private const val KEY_AISLE_PRODUCTS_JSON = "aisle_products_json"
+
 private val CreamBg = Color(0xFFF6F3EB)
 private val DarkBg = Color(0xFF14131A)
 private val DarkCardBg = Color(0xFF21202B)
@@ -80,14 +94,335 @@ private val DarkTextPri = Color(0xFFF4F2FA)
 private val DarkTextSec = Color(0xFFB6B2C8)
 private val NavBlueBar = Color(0xFF4B49AC)
 
+private data class AisleProductEntry(
+    val aisleKey: String,
+    val template: AisleProductTemplate
+)
+
+private fun loadPersistedAisles(context: Context): List<MarketAisleCard> {
+    val prefs = context.getSharedPreferences(AISLES_PREFS_NAME, Context.MODE_PRIVATE)
+    val initialized = prefs.getBoolean(KEY_AISLES_INITIALIZED, false)
+    val rawJson = prefs.getString(KEY_AISLES_JSON, null)
+    if (!initialized || rawJson == null) {
+        return AislesMock.initialAisles()
+    }
+    return runCatching {
+        val array = JSONArray(rawJson)
+        val result = mutableListOf<MarketAisleCard>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val id = obj.optString("id").trim()
+            val name = obj.optString("name").trim()
+            if (id.isNotEmpty() && name.isNotEmpty()) {
+                val desc = obj.optString("description", "Corredor personalizado.")
+                val groupName = obj.optString("group", AisleGroup.FOOD_AND_DRINKS.name)
+                val group = runCatching { AisleGroup.valueOf(groupName) }
+                    .getOrDefault(AisleGroup.FOOD_AND_DRINKS)
+                result.add(
+                    MarketAisleCard(
+                        id = id,
+                        name = name,
+                        description = desc,
+                        group = group
+                    )
+                )
+            }
+        }
+        result
+    }.getOrDefault(AislesMock.initialAisles())
+}
+
+private fun savePersistedAisles(context: Context, aisles: List<MarketAisleCard>) {
+    val array = JSONArray()
+    aisles.forEach { card ->
+        val obj = JSONObject()
+            .put("id", card.id)
+            .put("name", card.name)
+            .put("description", card.description)
+            .put("group", card.group.name)
+        array.put(obj)
+    }
+    context.getSharedPreferences(AISLES_PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean(KEY_AISLES_INITIALIZED, true)
+        .putString(KEY_AISLES_JSON, array.toString())
+        .apply()
+}
+
+private fun loadPersistedAisleProducts(context: Context): List<AisleProductEntry> {
+    val prefs = context.getSharedPreferences(AISLES_PREFS_NAME, Context.MODE_PRIVATE)
+    val rawJson = prefs.getString(KEY_AISLE_PRODUCTS_JSON, null) ?: return emptyList()
+    return runCatching {
+        val array = JSONArray(rawJson)
+        val result = mutableListOf<AisleProductEntry>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val aisleKey = obj.optString("aisleKey").trim()
+            val id = obj.optString("id").trim()
+            val aisleId = obj.optString("aisleId").trim()
+            val name = obj.optString("name").trim()
+            val qty = obj.optString("defaultQuantityLabel", "1 un").ifBlank { "1 un" }
+            val price = obj.optDouble("estimatedPrice", 0.0).coerceAtLeast(0.0)
+            if (aisleKey.isNotEmpty() && id.isNotEmpty() && name.isNotEmpty()) {
+                result.add(
+                    AisleProductEntry(
+                        aisleKey = aisleKey,
+                        template = AisleProductTemplate(
+                            id = id,
+                            aisleId = aisleId,
+                            name = name,
+                            defaultQuantityLabel = qty,
+                            estimatedPrice = price
+                        )
+                    )
+                )
+            }
+        }
+        result
+    }.getOrDefault(emptyList())
+}
+
+private fun savePersistedAisleProducts(context: Context, entries: List<AisleProductEntry>) {
+    val array = JSONArray()
+    entries.forEach { entry ->
+        val obj = JSONObject()
+            .put("aisleKey", entry.aisleKey)
+            .put("id", entry.template.id)
+            .put("aisleId", entry.template.aisleId)
+            .put("name", entry.template.name)
+            .put("defaultQuantityLabel", entry.template.defaultQuantityLabel)
+            .put("estimatedPrice", entry.template.estimatedPrice)
+        array.put(obj)
+    }
+    context.getSharedPreferences(AISLES_PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putString(KEY_AISLE_PRODUCTS_JSON, array.toString())
+        .apply()
+}
+
 private fun buildCustomAisleCard(aisleName: String): MarketAisleCard {
     val clean = aisleName.trim()
     return MarketAisleCard(
-        id = "aisle_${System.currentTimeMillis()}",
+        id = "aisle_${System.currentTimeMillis()}_${clean.hashCode()}",
         name = clean,
         description = "Corredor personalizado.",
         group = AisleGroup.FOOD_AND_DRINKS
     )
+}
+
+private fun PantryItem.toAisleProductTemplate(aisleId: String): AisleProductTemplate {
+    val qty = if (safeCurrentQuantity <= 0) {
+        safeStandard
+    } else {
+        (safeStandard - safeCurrentQuantity).coerceAtLeast(1)
+    }
+    return AisleProductTemplate(
+        id = "aisle_tpl_${id}",
+        aisleId = aisleId,
+        name = name.trim(),
+        defaultQuantityLabel = "$qty $unitSymbol",
+        estimatedPrice = estimatedUnitPrice
+    )
+}
+
+private fun normalizeAisleKey(raw: String): String {
+    val withoutCount = raw.substringBefore(" · ")
+    val withoutAccents = Normalizer.normalize(withoutCount, Normalizer.Form.NFD)
+        .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+    return withoutAccents
+        .lowercase()
+        .replace("&", " e ")
+        .replace(Regex("[^a-z0-9 ]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+}
+
+private fun matchesAisleSection(sectionTitle: String, candidateAisle: String): Boolean {
+    val secKey = normalizeAisleKey(sectionTitle)
+    val itemKey = normalizeAisleKey(candidateAisle)
+    if (secKey.isEmpty() || itemKey.isEmpty()) return false
+    if (secKey == itemKey) return true
+    if (itemKey.contains("limpeza") && secKey.contains("limpeza")) return true
+    if ((itemKey.contains("frios") || itemKey.contains("laticinios")) &&
+        (secKey.contains("frios") || secKey.contains("laticinios"))
+    ) return true
+    if (itemKey.contains("hortifruti") &&
+        (secKey.contains("hortifruti") || secKey.contains("frutas") || secKey.contains("verduras"))
+    ) return true
+    if ((itemKey.contains("mercearia") || itemKey.contains("seca")) &&
+        (secKey.contains("mercearia") || secKey.contains("seca"))
+    ) return true
+    return secKey.contains(itemKey) || itemKey.contains(secKey)
+}
+
+private fun upsertEntryInList(
+    entries: List<AisleProductEntry>,
+    aisleKey: String,
+    template: AisleProductTemplate
+): List<AisleProductEntry> {
+    if (aisleKey.isBlank()) return entries
+    val existingIndex = entries.indexOfFirst { entry ->
+        entry.aisleKey == aisleKey &&
+                (entry.template.id == template.id ||
+                        entry.template.name.equals(template.name, ignoreCase = true))
+    }
+    return if (existingIndex >= 0) {
+        entries.mapIndexed { idx, entry ->
+            if (idx == existingIndex) {
+                val mergedPrice = if (template.estimatedPrice > 0.0) {
+                    template.estimatedPrice
+                } else {
+                    entry.template.estimatedPrice
+                }
+                entry.copy(
+                    template = entry.template.copy(
+                        aisleId = template.aisleId.ifBlank { entry.template.aisleId },
+                        name = template.name,
+                        defaultQuantityLabel = template.defaultQuantityLabel,
+                        estimatedPrice = mergedPrice
+                    )
+                )
+            } else {
+                entry
+            }
+        }
+    } else {
+        entries + AisleProductEntry(aisleKey = aisleKey, template = template)
+    }
+}
+
+private fun PantryItem.requiresShoppingRestock(): Boolean {
+    return needsRestock || safeCurrentQuantity <= 0
+}
+
+private fun ShoppingListItem.withoutAutoOrigin(): ShoppingListItem {
+    val trimmedOrigin = originLabel.trim()
+    if (!trimmedOrigin.startsWith("Auto", ignoreCase = true)) {
+        return this
+    }
+    val statusPart = trimmedOrigin
+        .removePrefix("Auto")
+        .trimStart(' ', '·', '-')
+        .trim()
+        .ifEmpty { "Baixo" }
+    return copy(originLabel = "$statusPart · $quantityLabel")
+}
+
+private fun ShoppingSection.withSyncedCount(newItems: List<ShoppingListItem>): ShoppingSection {
+    val realCount = newItems.size
+    val baseTitle = title.substringBefore(" · ").trim().ifEmpty { "OUTROS" }
+    return copy(
+        title = "$baseTitle · $realCount",
+        totalCount = realCount,
+        items = newItems
+    )
+}
+
+private fun ShoppingListSummary.withSyncedSections(rawSections: List<ShoppingSection>): ShoppingListSummary {
+    val synced = rawSections.mapNotNull { sec ->
+        if (sec.items.isEmpty()) null else sec.withSyncedCount(sec.items)
+    }
+    val allItems = synced.flatMap { it.items }
+    return copy(
+        totalItemsCount = allItems.size,
+        estimatedTotal = allItems.sumOf { it.estimatedPrice },
+        sections = synced
+    )
+}
+
+private fun buildPantryShoppingListItem(item: PantryItem): ShoppingListItem {
+    val qtyToBuy = if (item.safeCurrentQuantity <= 0) {
+        item.safeStandard
+    } else {
+        (item.safeStandard - item.safeCurrentQuantity).coerceAtLeast(1)
+    }
+    val statusLabel = if (item.safeCurrentQuantity <= 0) {
+        "Esgotado"
+    } else {
+        "Baixo"
+    }
+    val stockSummary = "${item.safeCurrentQuantity} / ${item.safeStandard} ${item.unitSymbol}"
+    val cleanTag = "$statusLabel · $stockSummary"
+
+    return ShoppingListItem(
+        id = "pantry_${item.id}",
+        name = item.name,
+        originLabel = cleanTag,
+        quantityLabel = "$qtyToBuy ${item.unitSymbol}",
+        estimatedPrice = item.estimatedUnitPrice * qtyToBuy
+    )
+}
+
+private fun upsertPantryItemInSummary(
+    currentSummary: ShoppingListSummary,
+    targetItem: PantryItem
+): ShoppingListSummary {
+    val syncedSummary = currentSummary.withSyncedSections(currentSummary.sections)
+    val rawAisle = targetItem.aisleName.trim().ifEmpty { targetItem.storageName }.ifEmpty { "Despensa" }
+    val listItem = buildPantryShoppingListItem(targetItem)
+
+    val existingSectionIndex = syncedSummary.sections.indexOfFirst { sec ->
+        sec.items.any {
+            it.id == listItem.id || it.name.equals(targetItem.name, ignoreCase = true)
+        }
+    }
+
+    if (existingSectionIndex >= 0) {
+        val updatedSections = syncedSummary.sections.mapIndexed { idx, sec ->
+            if (idx != existingSectionIndex) {
+                sec.withSyncedCount(sec.items)
+            } else {
+                val updatedItems = sec.items.map { existing ->
+                    if (existing.id == listItem.id || existing.name.equals(targetItem.name, ignoreCase = true)) {
+                        existing.copy(
+                            name = listItem.name,
+                            originLabel = listItem.originLabel,
+                            quantityLabel = listItem.quantityLabel,
+                            estimatedPrice = listItem.estimatedPrice
+                        )
+                    } else {
+                        existing
+                    }
+                }
+                sec.withSyncedCount(updatedItems)
+            }
+        }
+        return syncedSummary.withSyncedSections(updatedSections)
+    }
+
+    val targetSecIndex = syncedSummary.sections.indexOfFirst { sec ->
+        matchesAisleSection(sec.title, rawAisle)
+    }
+    val nextSections = if (targetSecIndex >= 0) {
+        syncedSummary.sections.mapIndexed { idx, sec ->
+            if (idx == targetSecIndex) {
+                sec.withSyncedCount(sec.items + listItem)
+            } else {
+                sec.withSyncedCount(sec.items)
+            }
+        }
+    } else {
+        syncedSummary.sections + ShoppingSection(
+            id = "sec_${targetItem.id}",
+            title = "${rawAisle.uppercase()} · 1",
+            totalCount = 1,
+            items = listOf(listItem)
+        )
+    }
+    return syncedSummary.withSyncedSections(nextSections)
+}
+
+private fun removePantryItemFromSummary(
+    currentSummary: ShoppingListSummary,
+    targetItem: PantryItem
+): ShoppingListSummary {
+    val filteredSections = currentSummary.sections.mapNotNull { sec ->
+        val remaining = sec.items.filterNot {
+            it.id == "pantry_${targetItem.id}" || it.name.equals(targetItem.name, ignoreCase = true)
+        }
+        if (remaining.isEmpty()) null else sec.withSyncedCount(remaining)
+    }
+    return currentSummary.withSyncedSections(filteredSections)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,11 +431,16 @@ fun ListfyNavGraph(
     navController: NavHostController = rememberNavController()
 ) {
     val context = LocalContext.current
-    val authRepository: AuthRepository = remember(context) {
-        AuthRepository(context.applicationContext)
+    val appContext = context.applicationContext
+    val coroutineScope = rememberCoroutineScope()
+    val authRepository: AuthRepository = remember(appContext) {
+        AuthRepository(appContext)
     }
-    val themePrefs: ThemePreferencesDataSource = remember(context) {
-        ThemePreferencesDataSource(context.applicationContext)
+    val pantryRepository: PantryRepository = remember(appContext) {
+        PantryRepository(context = appContext)
+    }
+    val themePrefs: ThemePreferencesDataSource = remember(appContext) {
+        ThemePreferencesDataSource(appContext)
     }
 
     var isDarkMode: Boolean by remember(themePrefs) {
@@ -123,19 +463,129 @@ fun ListfyNavGraph(
                 NamedShoppingList(
                     id = "list_principal",
                     nickname = "Lista principal",
-                    summary = ShoppingListMock.initialSummary()
+                    summary = ShoppingListMock.initialSummary().let { initial ->
+                        val sanitized = initial.copy(
+                            sections = initial.sections.map { sec ->
+                                sec.copy(items = sec.items.map { it.withoutAutoOrigin() })
+                            }
+                        )
+                        var synced = sanitized.withSyncedSections(sanitized.sections)
+                        PantryMock.initialItems().filter { it.requiresShoppingRestock() }.forEach { lowItem ->
+                            synced = upsertPantryItemInSummary(synced, lowItem)
+                        }
+                        synced
+                    }
                 )
             )
         )
     }
     var activeListId by remember { mutableStateOf(namedLists.first().id) }
+    var pantryStorages by remember { mutableStateOf(PantryMock.initialStorages()) }
     var pantryItems by remember { mutableStateOf(PantryMock.initialItems()) }
-    var aislesList by remember { mutableStateOf(AislesMock.initialAisles()) }
+    var aislesList by remember(appContext) {
+        mutableStateOf(loadPersistedAisles(appContext))
+    }
+    var aisleProductEntries by remember(appContext) {
+        mutableStateOf(loadPersistedAisleProducts(appContext))
+    }
     var isManualModalOpen by remember { mutableStateOf(false) }
     var pendingTabIndex by remember { mutableStateOf<Int?>(null) }
 
+    val updateAislesAndPersist: (List<MarketAisleCard>) -> Unit = { nextAisles ->
+        aislesList = nextAisles
+        savePersistedAisles(appContext, nextAisles)
+    }
+
+    val updateAisleProductsAndPersist: (List<AisleProductEntry>) -> Unit = { nextEntries ->
+        aisleProductEntries = nextEntries
+        savePersistedAisleProducts(appContext, nextEntries)
+    }
+
     val activeList: NamedShoppingList = remember(namedLists, activeListId) {
         namedLists.firstOrNull { list -> list.id == activeListId } ?: namedLists.first()
+    }
+
+    val updateActiveListSummary: ((ShoppingListSummary) -> ShoppingListSummary) -> Unit = { transform ->
+        namedLists = namedLists.map { list: NamedShoppingList ->
+            if (list.id == activeList.id) {
+                val updated = transform(list.summary)
+                list.copy(summary = updated.withSyncedSections(updated.sections))
+            } else {
+                list
+            }
+        }
+    }
+
+    val syncLowStockItemsToList: (List<PantryItem>) -> Unit = { itemsToSync ->
+        val restockItems = itemsToSync.filter { it.requiresShoppingRestock() }
+        if (restockItems.isNotEmpty()) {
+            updateActiveListSummary { currentSummary ->
+                var acc = currentSummary.withSyncedSections(currentSummary.sections)
+                restockItems.forEach { item ->
+                    acc = upsertPantryItemInSummary(acc, item)
+                }
+                acc
+            }
+        }
+    }
+
+    val registerPantryItemInAisle: (PantryItem) -> Unit = { item ->
+        val targetAisle = item.aisleName.trim().ifEmpty { item.storageName }.trim()
+        if (targetAisle.isNotEmpty()) {
+            val matchedAisle = aislesList.firstOrNull {
+                it.name.equals(targetAisle, ignoreCase = true) || matchesAisleSection(it.name, targetAisle)
+            }
+            val resolvedAisle = if (matchedAisle != null) {
+                matchedAisle
+            } else {
+                val created = buildCustomAisleCard(targetAisle)
+                updateAislesAndPersist(aislesList + created)
+                created
+            }
+            val key = normalizeAisleKey(resolvedAisle.name)
+            val tpl = item.toAisleProductTemplate(aisleId = resolvedAisle.id)
+                .copy(aisleId = resolvedAisle.id)
+            updateAisleProductsAndPersist(upsertEntryInList(aisleProductEntries, key, tpl))
+        }
+    }
+
+    val syncPantryItemsIntoAisles: (List<PantryItem>) -> Unit = { itemsToSync ->
+        itemsToSync.forEach { item ->
+            registerPantryItemInAisle(item)
+        }
+    }
+
+    LaunchedEffect(authRepository.isUserLoggedIn()) {
+        if (authRepository.isUserLoggedIn()) {
+            val remoteStorages = pantryRepository.loadStorages()
+            val remoteItems = pantryRepository.loadItems()
+            if (remoteStorages.isNotEmpty()) {
+                pantryStorages = remoteStorages
+            }
+            if (remoteItems.isNotEmpty()) {
+                pantryItems = remoteItems
+                syncLowStockItemsToList(remoteItems)
+                syncPantryItemsIntoAisles(remoteItems)
+            } else {
+                syncLowStockItemsToList(pantryItems)
+                syncPantryItemsIntoAisles(pantryItems)
+            }
+        } else {
+            syncLowStockItemsToList(pantryItems)
+            syncPantryItemsIntoAisles(pantryItems)
+        }
+    }
+
+    val persistStorages: (List<StorageCategory>) -> Unit = { updatedStorages ->
+        coroutineScope.launch {
+            pantryRepository.saveStorages(updatedStorages)
+        }
+    }
+
+    val persistItems: (List<PantryItem>) -> Unit = { updatedItems ->
+        coroutineScope.launch {
+            pantryRepository.saveItems(updatedItems)
+        }
     }
 
     val navigateToAuthAndClearStack: () -> Unit = {
@@ -186,20 +636,157 @@ fun ListfyNavGraph(
         }
     }
 
-    val updateActiveListSummary: ((ShoppingListSummary) -> ShoppingListSummary) -> Unit = { transform ->
-        namedLists = namedLists.map { list: NamedShoppingList ->
-            if (list.id == activeList.id) {
-                list.copy(summary = transform(list.summary))
-            } else {
-                list
+    val createCustomAisle: (String) -> Unit = { aisleName ->
+        val clean = aisleName.trim()
+        if (clean.isNotEmpty() && aislesList.none { it.name.equals(clean, ignoreCase = true) }) {
+            updateAislesAndPersist(aislesList + buildCustomAisleCard(clean))
+        }
+    }
+
+    val editCustomAisle: (aisleId: String, newName: String, newDescription: String) -> Unit =
+        { aisleId, newName, newDescription ->
+            val cleanName = newName.trim()
+            if (cleanName.isNotEmpty()) {
+                val previousAisle = aislesList.firstOrNull { it.id == aisleId }
+                updateAislesAndPersist(
+                    aislesList.map { card ->
+                        if (card.id == aisleId) {
+                            card.copy(
+                                name = cleanName,
+                                description = newDescription.trim().ifEmpty { card.description }
+                            )
+                        } else {
+                            card
+                        }
+                    }
+                )
+                if (previousAisle != null && !previousAisle.name.equals(cleanName, ignoreCase = true)) {
+                    val oldKey = normalizeAisleKey(previousAisle.name)
+                    val newKey = normalizeAisleKey(cleanName)
+                    updateAisleProductsAndPersist(
+                        aisleProductEntries.map { entry ->
+                            if (entry.aisleKey == oldKey) {
+                                entry.copy(
+                                    aisleKey = newKey,
+                                    template = entry.template.copy(aisleId = aisleId)
+                                )
+                            } else {
+                                entry
+                            }
+                        }
+                    )
+                    val updatedPantry = pantryItems.map { item ->
+                        if (item.aisleName.equals(previousAisle.name, ignoreCase = true)) {
+                            item.copy(aisleName = cleanName)
+                        } else {
+                            item
+                        }
+                    }
+                    pantryItems = updatedPantry
+                    persistItems(updatedPantry)
+                }
+            }
+        }
+
+    val deleteCustomAisle: (aisleId: String) -> Unit = { aisleId ->
+        val target = aislesList.firstOrNull { it.id == aisleId }
+        if (target != null) {
+            val targetKey = normalizeAisleKey(target.name)
+            updateAisleProductsAndPersist(
+                aisleProductEntries.filterNot { it.aisleKey == targetKey }
+            )
+        }
+        updateAislesAndPersist(aislesList.filterNot { it.id == aisleId })
+    }
+
+    val editProductInAisle: (
+        aisleId: String,
+        productId: String,
+        newName: String,
+        newQuantityLabel: String,
+        newEstimatedPrice: Double
+    ) -> Unit = { aisleId, productId, newName, newQuantityLabel, newEstimatedPrice ->
+        val cleanName = newName.trim()
+        if (cleanName.isNotEmpty()) {
+            val aisle = aislesList.firstOrNull { it.id == aisleId }
+            val key = aisle?.let { normalizeAisleKey(it.name) }.orEmpty()
+            if (key.isNotEmpty()) {
+                val cleanQty = newQuantityLabel.trim().ifEmpty { "1 un" }
+                val cleanPrice = newEstimatedPrice.coerceAtLeast(0.0)
+                val exists = aisleProductEntries.any {
+                    it.aisleKey == key && it.template.id == productId
+                }
+                val nextEntries = if (exists) {
+                    aisleProductEntries.map { entry ->
+                        if (entry.aisleKey == key && entry.template.id == productId) {
+                            entry.copy(
+                                template = entry.template.copy(
+                                    aisleId = aisleId,
+                                    name = cleanName,
+                                    defaultQuantityLabel = cleanQty,
+                                    estimatedPrice = cleanPrice
+                                )
+                            )
+                        } else {
+                            entry
+                        }
+                    }
+                } else {
+                    aisleProductEntries + AisleProductEntry(
+                        aisleKey = key,
+                        template = AisleProductTemplate(
+                            id = productId,
+                            aisleId = aisleId,
+                            name = cleanName,
+                            defaultQuantityLabel = cleanQty,
+                            estimatedPrice = cleanPrice
+                        )
+                    )
+                }
+                updateAisleProductsAndPersist(nextEntries)
             }
         }
     }
 
-    val createCustomAisle: (String) -> Unit = { aisleName ->
-        val clean = aisleName.trim()
-        if (clean.isNotEmpty() && aislesList.none { it.name.equals(clean, ignoreCase = true) }) {
-            aislesList = aislesList + buildCustomAisleCard(clean)
+    val deleteProductFromAisle: (aisleId: String, productId: String) -> Unit = { aisleId, productId ->
+        val aisle = aislesList.firstOrNull { it.id == aisleId }
+        val key = aisle?.let { normalizeAisleKey(it.name) }.orEmpty()
+        if (key.isNotEmpty()) {
+            updateAisleProductsAndPersist(
+                aisleProductEntries.filterNot {
+                    it.aisleKey == key && it.template.id == productId
+                }
+            )
+        }
+    }
+
+    val ensureItemInActiveShoppingList: (PantryItem) -> Unit = { targetItem ->
+        updateActiveListSummary { currentSummary ->
+            upsertPantryItemInSummary(currentSummary, targetItem)
+        }
+    }
+
+    val addPantryItemAndSync: (PantryItem) -> Unit = { newProduct ->
+        val cleanAisle = newProduct.aisleName.trim().ifEmpty { newProduct.storageName }.trim()
+        val normalizedProduct = newProduct.copy(
+            aisleName = cleanAisle
+        )
+        registerPantryItemInAisle(normalizedProduct)
+
+        val nextItems = if (pantryItems.none { it.id == normalizedProduct.id }) {
+            pantryItems + normalizedProduct
+        } else {
+            pantryItems.map { if (it.id == normalizedProduct.id) normalizedProduct else it }
+        }
+        pantryItems = nextItems
+        persistItems(nextItems)
+
+        if (normalizedProduct.requiresShoppingRestock()) {
+            ensureItemInActiveShoppingList(normalizedProduct)
+        } else {
+            updateActiveListSummary { currentSummary ->
+                removePantryItemFromSummary(currentSummary, normalizedProduct)
+            }
         }
     }
 
@@ -212,80 +799,16 @@ fun ListfyNavGraph(
             }
         }
         pantryItems = updatedItems
+        persistItems(updatedItems)
 
         val targetItem = updatedItems.firstOrNull { it.id == itemId }
         if (targetItem != null) {
-            val autoOrigin = "Despensa · ${targetItem.storageName}"
-            updateActiveListSummary { currentSummary ->
-                if (targetItem.needsRestock) {
-                    val alreadyInList = currentSummary.sections.any { sec ->
-                        sec.items.any { it.name.equals(targetItem.name, ignoreCase = true) }
-                    }
-                    if (!alreadyInList) {
-                        val newListItem = ShoppingListItem(
-                            id = "pantry_${targetItem.id}",
-                            name = targetItem.name,
-                            originLabel = autoOrigin,
-                            quantityLabel = targetItem.formattedQuantity(),
-                            estimatedPrice = targetItem.estimatedUnitPrice
-                        )
-                        val secIndex = currentSummary.sections.indexOfFirst {
-                            it.title.startsWith(targetItem.aisleName.uppercase())
-                        }
-                        val nextSections = if (secIndex >= 0) {
-                            currentSummary.sections.mapIndexed { idx, sec ->
-                                if (idx == secIndex) {
-                                    val nextCount = sec.totalCount + 1
-                                    sec.copy(
-                                        title = "${targetItem.aisleName.uppercase()} · $nextCount",
-                                        totalCount = nextCount,
-                                        items = sec.items + newListItem
-                                    )
-                                } else sec
-                            }
-                        } else {
-                            currentSummary.sections + ShoppingSection(
-                                id = "sec_${targetItem.id}",
-                                title = "${targetItem.aisleName.uppercase()} · 1",
-                                totalCount = 1,
-                                items = listOf(newListItem)
-                            )
-                        }
-                        val allItems = nextSections.flatMap { it.items }
-                        currentSummary.copy(
-                            totalItemsCount = allItems.size,
-                            estimatedTotal = allItems.sumOf { it.estimatedPrice },
-                            sections = nextSections
-                        )
-                    } else {
-                        currentSummary
-                    }
-                } else {
-                    val removedCount = currentSummary.sections
-                        .flatMap { it.items }
-                        .count { it.name.equals(targetItem.name, ignoreCase = true) }
-
-                    if (removedCount > 0) {
-                        val filteredSections = currentSummary.sections.mapNotNull { sec ->
-                            val remaining = sec.items.filterNot {
-                                it.name.equals(targetItem.name, ignoreCase = true)
-                            }
-                            if (remaining.isEmpty()) null
-                            else sec.copy(
-                                title = "${sec.title.substringBefore(" · ")} · ${remaining.size}",
-                                totalCount = remaining.size,
-                                items = remaining
-                            )
-                        }
-                        val allRemaining = filteredSections.flatMap { it.items }
-                        currentSummary.copy(
-                            totalItemsCount = allRemaining.size,
-                            estimatedTotal = allRemaining.sumOf { it.estimatedPrice },
-                            sections = filteredSections
-                        )
-                    } else {
-                        currentSummary
-                    }
+            registerPantryItemInAisle(targetItem)
+            if (targetItem.requiresShoppingRestock()) {
+                ensureItemInActiveShoppingList(targetItem)
+            } else {
+                updateActiveListSummary { currentSummary ->
+                    removePantryItemFromSummary(currentSummary, targetItem)
                 }
             }
         }
@@ -308,17 +831,16 @@ fun ListfyNavGraph(
             )
 
             updateActiveListSummary { currentSummary ->
-                val existingIndex = currentSummary.sections.indexOfFirst { it.id == aisle.id }
+                val existingIndex = currentSummary.sections.indexOfFirst {
+                    it.id == aisle.id || matchesAisleSection(it.title, aisle.sectionHeaderTitle(1))
+                }
                 val updatedSections = if (existingIndex >= 0) {
                     currentSummary.sections.mapIndexed { idx, section ->
                         if (idx == existingIndex) {
-                            val nextCount = section.totalCount + 1
-                            section.copy(
-                                title = aisle.sectionHeaderTitle(nextCount),
-                                totalCount = nextCount,
-                                items = section.items + newItem
-                            )
-                        } else section
+                            section.withSyncedCount(section.items + newItem)
+                        } else {
+                            section.withSyncedCount(section.items)
+                        }
                     }
                 } else {
                     currentSummary.sections + ShoppingSection(
@@ -328,13 +850,7 @@ fun ListfyNavGraph(
                         items = listOf(newItem)
                     )
                 }
-
-                val allItems = updatedSections.flatMap { it.items }
-                currentSummary.copy(
-                    totalItemsCount = allItems.size,
-                    estimatedTotal = allItems.sumOf { it.estimatedPrice },
-                    sections = updatedSections
-                )
+                currentSummary.withSyncedSections(updatedSections)
             }
             isManualModalOpen = false
             returnToListView()
@@ -342,6 +858,12 @@ fun ListfyNavGraph(
     }
 
     val addProductFromAisle: (MarketAisleCard, AisleProductTemplate) -> Unit = { aisle, product ->
+        val key = normalizeAisleKey(aisle.name)
+        if (key.isNotEmpty()) {
+            val normalizedTemplate = product.copy(aisleId = aisle.id)
+            updateAisleProductsAndPersist(upsertEntryInList(aisleProductEntries, key, normalizedTemplate))
+        }
+
         val newItem = ShoppingListItem(
             id = "aisle_item_${System.nanoTime()}",
             name = product.name,
@@ -353,18 +875,15 @@ fun ListfyNavGraph(
         updateActiveListSummary { currentSummary ->
             val secTitleUpper = aisle.name.uppercase()
             val existingIndex = currentSummary.sections.indexOfFirst {
-                it.id == aisle.id || it.title.startsWith("$secTitleUpper ·")
+                it.id == aisle.id || matchesAisleSection(it.title, aisle.name)
             }
             val updatedSections = if (existingIndex >= 0) {
                 currentSummary.sections.mapIndexed { idx, section ->
                     if (idx == existingIndex) {
-                        val nextCount = section.totalCount + 1
-                        section.copy(
-                            title = "$secTitleUpper · $nextCount",
-                            totalCount = nextCount,
-                            items = section.items + newItem
-                        )
-                    } else section
+                        section.withSyncedCount(section.items + newItem)
+                    } else {
+                        section.withSyncedCount(section.items)
+                    }
                 }
             } else {
                 currentSummary.sections + ShoppingSection(
@@ -374,13 +893,7 @@ fun ListfyNavGraph(
                     items = listOf(newItem)
                 )
             }
-
-            val allItems = updatedSections.flatMap { it.items }
-            currentSummary.copy(
-                totalItemsCount = allItems.size,
-                estimatedTotal = allItems.sumOf { it.estimatedPrice },
-                sections = updatedSections
-            )
+            currentSummary.withSyncedSections(updatedSections)
         }
     }
 
@@ -430,13 +943,29 @@ fun ListfyNavGraph(
         composable(ListfyRoutes.PANTRY) {
             PantryRoute(
                 items = pantryItems,
+                storages = pantryStorages,
+                availableAisles = aislesList.map { it.name },
                 isDarkMode = isDarkMode,
+                onAddStorage = { createdStorage ->
+                    if (pantryStorages.none {
+                            it.id == createdStorage.id || it.name.equals(createdStorage.name, ignoreCase = true)
+                        }
+                    ) {
+                        val nextStorages = pantryStorages + createdStorage
+                        pantryStorages = nextStorages
+                        persistStorages(nextStorages)
+                    }
+                },
+                onAddPantryItem = addPantryItemAndSync,
                 onUpdatePantryItemQuantity = syncPantryItemWithShoppingList,
                 onNavigateToTab = navigateToBottomTab
             )
         }
 
         composable(ListfyRoutes.SHOPPING_LIST) {
+            LaunchedEffect(pantryItems) {
+                syncLowStockItemsToList(pantryItems)
+            }
             ShoppingListScreen(
                 allLists = namedLists,
                 activeList = activeList,
@@ -457,7 +986,11 @@ fun ListfyNavGraph(
                             sections = emptyList()
                         )
                     )
-                    namedLists = namedLists + newList
+                    var syncedNewList = newList.summary
+                    pantryItems.filter { it.requiresShoppingRestock() }.forEach { lowItem ->
+                        syncedNewList = upsertPantryItemInSummary(syncedNewList, lowItem)
+                    }
+                    namedLists = namedLists + newList.copy(summary = syncedNewList)
                     activeListId = newList.id
                     returnToListView()
                 },
@@ -489,24 +1022,9 @@ fun ListfyNavGraph(
                         } else {
                             val updatedSections = list.summary.sections.mapNotNull { section: ShoppingSection ->
                                 val kept = section.items.filterNot { item: ShoppingListItem -> item.id == itemId }
-                                if (kept.isEmpty()) {
-                                    null
-                                } else {
-                                    section.copy(
-                                        title = "${section.title.substringBefore(" · ")} · ${kept.size}",
-                                        totalCount = kept.size,
-                                        items = kept
-                                    )
-                                }
+                                if (kept.isEmpty()) null else section.withSyncedCount(kept)
                             }
-                            val allRemainingItems = updatedSections.flatMap { it.items }
-                            list.copy(
-                                summary = list.summary.copy(
-                                    totalItemsCount = allRemainingItems.size,
-                                    estimatedTotal = allRemainingItems.sumOf { it.estimatedPrice },
-                                    sections = updatedSections
-                                )
-                            )
+                            list.copy(summary = list.summary.withSyncedSections(updatedSections))
                         }
                     }
                 },
@@ -520,13 +1038,13 @@ fun ListfyNavGraph(
                 onToggleItemChecked = { itemId ->
                     updateActiveListSummary { currentSummary ->
                         val updatedSections = currentSummary.sections.map { section ->
-                            section.copy(
-                                items = section.items.map { item ->
+                            section.withSyncedCount(
+                                section.items.map { item ->
                                     if (item.id == itemId) item.copy(isChecked = !item.isChecked) else item
                                 }
                             )
                         }
-                        currentSummary.copy(sections = updatedSections)
+                        currentSummary.withSyncedSections(updatedSections)
                     }
                 },
                 onSelectTab = navigateToBottomTab
@@ -534,10 +1052,24 @@ fun ListfyNavGraph(
         }
 
         composable(ListfyRoutes.AISLES) {
+            val registeredMap: Map<String, List<AisleProductTemplate>> = remember(aislesList, aisleProductEntries) {
+                aislesList.associate { card ->
+                    val key = normalizeAisleKey(card.name)
+                    val itemsForAisle = aisleProductEntries
+                        .filter { it.aisleKey == key }
+                        .map { it.template.copy(aisleId = card.id) }
+                    card.id to itemsForAisle
+                }
+            }
             AislesRoute(
                 aisles = aislesList,
+                registeredProductsByAisleId = registeredMap,
                 isDarkMode = isDarkMode,
                 onCreateAisle = createCustomAisle,
+                onEditAisle = editCustomAisle,
+                onDeleteAisle = deleteCustomAisle,
+                onEditProductInAisle = editProductInAisle,
+                onDeleteProductFromAisle = deleteProductFromAisle,
                 onBack = { returnToListView() },
                 onAddProductToShoppingList = { aisle, product ->
                     addProductFromAisle(aisle, product)
@@ -563,7 +1095,7 @@ fun ListfyNavGraph(
                         .map { bought: PurchasedMarketItem -> bought.id }
                         .toSet()
 
-                    pantryItems = pantryItems.map { pantryItem: PantryItem ->
+                    val nextPantryItems = pantryItems.map { pantryItem: PantryItem ->
                         val matchedPurchase: PurchasedMarketItem? = purchasedItems.firstOrNull { bought: PurchasedMarketItem ->
                             bought.id.endsWith("_${pantryItem.id}") ||
                                     bought.id == pantryItem.id ||
@@ -584,30 +1116,17 @@ fun ListfyNavGraph(
                             pantryItem
                         }
                     }
+                    pantryItems = nextPantryItems
+                    persistItems(nextPantryItems)
 
                     updateActiveListSummary { currentSummary: ShoppingListSummary ->
                         val updatedSections: List<ShoppingSection> = currentSummary.sections.mapNotNull { sec: ShoppingSection ->
                             val remaining: List<ShoppingListItem> = sec.items.filterNot { item: ShoppingListItem ->
                                 item.id in checkedIds
                             }
-                            if (remaining.isEmpty()) {
-                                null
-                            } else {
-                                sec.copy(
-                                    title = "${sec.title.substringBefore(" · ")} · ${remaining.size}",
-                                    totalCount = remaining.size,
-                                    items = remaining
-                                )
-                            }
+                            if (remaining.isEmpty()) null else sec.withSyncedCount(remaining)
                         }
-                        val allRemaining: List<ShoppingListItem> = updatedSections.flatMap { sec: ShoppingSection ->
-                            sec.items
-                        }
-                        currentSummary.copy(
-                            totalItemsCount = allRemaining.size,
-                            estimatedTotal = allRemaining.sumOf { item: ShoppingListItem -> item.estimatedPrice },
-                            sections = updatedSections
-                        )
+                        currentSummary.withSyncedSections(updatedSections)
                     }
                 },
                 onNavigateToTab = navigateToBottomTab

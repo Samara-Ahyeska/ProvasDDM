@@ -167,7 +167,7 @@ fun ShoppingListScreen(
 
     val bottomTabs = listOf(
         ShoppingBottomTab("Início", Icons.Rounded.Home),
-        ShoppingBottomTab("Despesa", Icons.Rounded.Inventory2),
+        ShoppingBottomTab("Despensa", Icons.Rounded.Inventory2),
         ShoppingBottomTab("Lista", Icons.AutoMirrored.Rounded.FormatListBulleted),
         ShoppingBottomTab("Métricas", Icons.Rounded.QueryStats),
         ShoppingBottomTab("Carrinho", Icons.Rounded.ShoppingCart)

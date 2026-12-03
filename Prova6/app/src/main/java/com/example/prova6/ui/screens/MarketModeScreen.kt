@@ -429,7 +429,7 @@ fun MarketModeScreen(
 
     val bottomTabs: List<MarketBottomTab> = listOf(
         MarketBottomTab("Início", Icons.Rounded.Home),
-        MarketBottomTab("Despesa", Icons.Rounded.Inventory2),
+        MarketBottomTab("Despensa", Icons.Rounded.Inventory2),
         MarketBottomTab("Lista", Icons.AutoMirrored.Rounded.FormatListBulleted),
         MarketBottomTab("Métricas", Icons.Rounded.QueryStats),
         MarketBottomTab("Carrinho", Icons.Rounded.ShoppingCart)

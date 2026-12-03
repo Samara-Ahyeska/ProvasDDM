@@ -29,6 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.QueryStats
@@ -71,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import com.example.prova6.data.AislesMock
 import com.example.prova6.model.AisleProductTemplate
 import com.example.prova6.model.MarketAisleCard
+import com.example.prova6.ui.theme.AlertRed
 import com.example.prova6.ui.theme.CardBorderColor
 import com.example.prova6.ui.theme.DividerSoft
 import com.example.prova6.ui.theme.ForestGreen
@@ -105,46 +108,175 @@ private fun formatAislePrice(price: Double): String {
     return "R$ " + String.format(locale, "%.2f", price)
 }
 
+private fun parseAislePrice(raw: String): Double {
+    val cleaned = raw
+        .replace("R$", "", ignoreCase = true)
+        .trim()
+        .replace(" ", "")
+    if (cleaned.isEmpty()) return 0.0
+    val normalized = if (cleaned.contains(",") && cleaned.contains(".")) {
+        cleaned.replace(".", "").replace(",", ".")
+    } else {
+        cleaned.replace(",", ".")
+    }
+    return normalized.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+}
+
 private fun defaultTemplatesForAisle(aisle: MarketAisleCard): List<AisleProductTemplate> {
     val lowered = aisle.name.lowercase()
     return when {
         "hortifr" in lowered || "feira" in lowered -> listOf(
-            AisleProductTemplate(id = "tpl_tomate_${aisle.id}", aisleId = aisle.id, name = "Tomate", defaultQuantityLabel = "1 kg", estimatedPrice = 7.49),
-            AisleProductTemplate(id = "tpl_banana_${aisle.id}", aisleId = aisle.id, name = "Banana", defaultQuantityLabel = "1 dz", estimatedPrice = 5.90),
-            AisleProductTemplate(id = "tpl_batata_${aisle.id}", aisleId = aisle.id, name = "Batata inglesa", defaultQuantityLabel = "1 kg", estimatedPrice = 6.20)
+            AisleProductTemplate(
+                id = "tpl_tomate_${aisle.id}",
+                aisleId = aisle.id,
+                name = "Tomate",
+                defaultQuantityLabel = "1 kg",
+                estimatedPrice = 7.49
+            ),
+            AisleProductTemplate(
+                id = "tpl_banana_${aisle.id}",
+                aisleId = aisle.id,
+                name = "Banana",
+                defaultQuantityLabel = "1 dz",
+                estimatedPrice = 5.90
+            ),
+            AisleProductTemplate(
+                id = "tpl_batata_${aisle.id}",
+                aisleId = aisle.id,
+                name = "Batata inglesa",
+                defaultQuantityLabel = "1 kg",
+                estimatedPrice = 6.20
+            )
         )
         "padaria" in lowered || "matin" in lowered -> listOf(
-            AisleProductTemplate(id = "tpl_pao_${aisle.id}", aisleId = aisle.id, name = "Pão de forma", defaultQuantityLabel = "1 un", estimatedPrice = 8.50),
-            AisleProductTemplate(id = "tpl_cafe_${aisle.id}", aisleId = aisle.id, name = "Café torrado", defaultQuantityLabel = "500 g", estimatedPrice = 22.50)
+            AisleProductTemplate(
+                id = "tpl_pao_${aisle.id}",
+                aisleId = aisle.id,
+                name = "Pão de forma",
+                defaultQuantityLabel = "1 un",
+                estimatedPrice = 8.50
+            ),
+            AisleProductTemplate(
+                id = "tpl_cafe_${aisle.id}",
+                aisleId = aisle.id,
+                name = "Café torrado",
+                defaultQuantityLabel = "500 g",
+                estimatedPrice = 22.50
+            )
         )
         "frio" in lowered || "latic" in lowered -> listOf(
-            AisleProductTemplate(id = "tpl_leite_${aisle.id}", aisleId = aisle.id, name = "Leite integral", defaultQuantityLabel = "1 L", estimatedPrice = 5.29),
-            AisleProductTemplate(id = "tpl_queijo_${aisle.id}", aisleId = aisle.id, name = "Queijo muçarela", defaultQuantityLabel = "300 g", estimatedPrice = 14.90)
+            AisleProductTemplate(
+                id = "tpl_leite_${aisle.id}",
+                aisleId = aisle.id,
+                name = "Leite integral",
+                defaultQuantityLabel = "1 L",
+                estimatedPrice = 5.29
+            ),
+            AisleProductTemplate(
+                id = "tpl_queijo_${aisle.id}",
+                aisleId = aisle.id,
+                name = "Queijo muçarela",
+                defaultQuantityLabel = "300 g",
+                estimatedPrice = 14.90
+            )
         )
         "mercearia" in lowered -> listOf(
-            AisleProductTemplate(id = "tpl_arroz_${aisle.id}", aisleId = aisle.id, name = "Arroz 5 kg", defaultQuantityLabel = "1 pct", estimatedPrice = 29.90),
-            AisleProductTemplate(id = "tpl_macarrao_${aisle.id}", aisleId = aisle.id, name = "Macarrão", defaultQuantityLabel = "500 g", estimatedPrice = 4.50)
+            AisleProductTemplate(
+                id = "tpl_arroz_${aisle.id}",
+                aisleId = aisle.id,
+                name = "Arroz 5 kg",
+                defaultQuantityLabel = "1 pct",
+                estimatedPrice = 29.90
+            ),
+            AisleProductTemplate(
+                id = "tpl_macarrao_${aisle.id}",
+                aisleId = aisle.id,
+                name = "Macarrão",
+                defaultQuantityLabel = "500 g",
+                estimatedPrice = 4.50
+            )
         )
         else -> listOf(
-            AisleProductTemplate(id = "tpl_item1_${aisle.id}", aisleId = aisle.id, name = "${aisle.name} · Item 1", defaultQuantityLabel = "1 un", estimatedPrice = 9.90),
-            AisleProductTemplate(id = "tpl_item2_${aisle.id}", aisleId = aisle.id, name = "${aisle.name} · Item 2", defaultQuantityLabel = "1 un", estimatedPrice = 12.50)
+            AisleProductTemplate(
+                id = "tpl_item1_${aisle.id}",
+                aisleId = aisle.id,
+                name = "${aisle.name} · Item 1",
+                defaultQuantityLabel = "1 un",
+                estimatedPrice = 9.90
+            ),
+            AisleProductTemplate(
+                id = "tpl_item2_${aisle.id}",
+                aisleId = aisle.id,
+                name = "${aisle.name} · Item 2",
+                defaultQuantityLabel = "1 un",
+                estimatedPrice = 12.50
+            )
         )
     }
+}
+
+private fun buildCombinedAisleProducts(
+    aisle: MarketAisleCard,
+    registeredProducts: List<AisleProductTemplate>,
+    hiddenIds: Set<String>,
+    editedList: List<AisleProductTemplate>
+): List<AisleProductTemplate> {
+    val combined = linkedMapOf<String, AisleProductTemplate>()
+
+    defaultTemplatesForAisle(aisle).forEach { tpl ->
+        val resolved = editedList.firstOrNull { it.id == tpl.id } ?: tpl
+        if (resolved.id !in hiddenIds) {
+            combined[resolved.name.trim().lowercase()] = resolved
+        }
+    }
+
+    registeredProducts.forEach { prod ->
+        val resolved = editedList.firstOrNull { it.id == prod.id } ?: prod
+        if (resolved.id !in hiddenIds) {
+            val key = resolved.name.trim().lowercase()
+            if (key.isNotEmpty()) {
+                combined[key] = resolved
+            }
+        }
+    }
+
+    return combined.values.toList()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AislesRoute(
     aisles: List<MarketAisleCard> = remember { AislesMock.initialAisles() },
+    registeredProductsByAisleId: Map<String, List<AisleProductTemplate>> = remember { emptyMap() },
     isDarkMode: Boolean = false,
     onCreateAisle: (String) -> Unit = {},
+    onEditAisle: (aisleId: String, newName: String, newDescription: String) -> Unit = { _, _, _ -> },
+    onDeleteAisle: (aisleId: String) -> Unit = {},
+    onEditProductInAisle: (
+        aisleId: String,
+        productId: String,
+        newName: String,
+        newQuantityLabel: String,
+        newEstimatedPrice: Double
+    ) -> Unit = { _, _, _, _, _ -> },
+    onDeleteProductFromAisle: (aisleId: String, productId: String) -> Unit = { _, _ -> },
     onBack: () -> Unit = {},
     onAddProductToShoppingList: (MarketAisleCard, AisleProductTemplate) -> Unit = { _, _ -> },
     onNavigateToTab: (Int) -> Unit = {}
 ) {
-    var selectedAisle by remember { mutableStateOf<MarketAisleCard?>(null) }
+    var selectedAisleId by remember { mutableStateOf<String?>(null) }
     var isCreateDialogOpen by remember { mutableStateOf(false) }
+    var aisleToEdit by remember { mutableStateOf<MarketAisleCard?>(null) }
+    var aisleToDelete by remember { mutableStateOf<MarketAisleCard?>(null) }
+    var productToEdit by remember { mutableStateOf<Pair<MarketAisleCard, AisleProductTemplate>?>(null) }
+    var hiddenTemplateIds by remember { mutableStateOf(emptySet<String>()) }
+    var editedTemplates by remember { mutableStateOf(emptyList<AisleProductTemplate>()) }
+    var localAddedByAisleId by remember { mutableStateOf(emptyList<AisleProductTemplate>()) }
     var lastAddedMessage by remember { mutableStateOf<String?>(null) }
+
+    val selectedAisle: MarketAisleCard? = remember(aisles, selectedAisleId) {
+        aisles.firstOrNull { card -> card.id == selectedAisleId }
+    }
 
     val sheetBg = if (isDarkMode) AislesDarkBg else CreamBackground
     val fieldBg = if (isDarkMode) AislesDarkSurface else Color.White
@@ -156,6 +288,7 @@ fun AislesRoute(
     val dividerColor = if (isDarkMode) AislesDarkBorder else DividerSoft
     val accentLink = if (isDarkMode) Color(0xFFB7B2FF) else PurplishBlueBar
     val greenAccent = if (isDarkMode) Color(0xFF6AD49E) else ForestGreen
+    val deleteTint = if (isDarkMode) Color(0xFFFF8A80) else AlertRed
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = fieldBg,
@@ -174,10 +307,12 @@ fun AislesRoute(
         isDarkMode = isDarkMode,
         onBack = onBack,
         onOpenCreateAisle = { isCreateDialogOpen = true },
-        onSelectAisle = {
+        onSelectAisle = { aisle ->
             lastAddedMessage = null
-            selectedAisle = it
+            selectedAisleId = aisle.id
         },
+        onEditAisle = { aisle -> aisleToEdit = aisle },
+        onDeleteAisle = { aisle -> aisleToDelete = aisle },
         onSelectTab = onNavigateToTab
     )
 
@@ -225,17 +360,218 @@ fun AislesRoute(
         )
     }
 
+    aisleToEdit?.let { targetAisle ->
+        var editName by remember(targetAisle.id) { mutableStateOf(targetAisle.name) }
+        var editDesc by remember(targetAisle.id) { mutableStateOf(targetAisle.description) }
+        AlertDialog(
+            onDismissRequest = { aisleToEdit = null },
+            containerColor = fieldBg,
+            title = {
+                Text("Editar corredor", color = primaryText, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text("Nome do corredor") },
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editDesc,
+                        onValueChange = { editDesc = it },
+                        label = { Text("Descrição") },
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val clean = editName.trim()
+                        if (clean.isNotEmpty()) {
+                            onEditAisle(targetAisle.id, clean, editDesc.trim())
+                            aisleToEdit = null
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PurplishBlueBar,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Salvar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { aisleToEdit = null }) {
+                    Text("Cancelar", color = secondaryText)
+                }
+            }
+        )
+    }
+
+    aisleToDelete?.let { targetAisle ->
+        AlertDialog(
+            onDismissRequest = { aisleToDelete = null },
+            containerColor = fieldBg,
+            title = {
+                Text("Excluir corredor", color = primaryText, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(
+                    text = "Deseja excluir o corredor \"${targetAisle.name}\"?",
+                    color = secondaryText,
+                    fontSize = 14.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteAisle(targetAisle.id)
+                        if (selectedAisleId == targetAisle.id) {
+                            selectedAisleId = null
+                        }
+                        aisleToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AlertRed,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Excluir")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { aisleToDelete = null }) {
+                    Text("Cancelar", color = secondaryText)
+                }
+            }
+        )
+    }
+
+    productToEdit?.let { pair ->
+        val parentAisle: MarketAisleCard = pair.first
+        val targetProduct: AisleProductTemplate = pair.second
+        var prodName by remember(targetProduct.id) { mutableStateOf(targetProduct.name) }
+        var prodQty by remember(targetProduct.id) { mutableStateOf(targetProduct.defaultQuantityLabel) }
+        var prodPriceText by remember(targetProduct.id) {
+            mutableStateOf(
+                if (targetProduct.estimatedPrice > 0.0) {
+                    String.format(Locale.forLanguageTag("pt-BR"), "%.2f", targetProduct.estimatedPrice)
+                } else {
+                    ""
+                }
+            )
+        }
+
+        AlertDialog(
+            onDismissRequest = { productToEdit = null },
+            containerColor = fieldBg,
+            title = {
+                Text("Editar produto do corredor", color = primaryText, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = prodName,
+                        onValueChange = { prodName = it },
+                        label = { Text("Nome do produto") },
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = prodQty,
+                        onValueChange = { prodQty = it },
+                        label = { Text("Quantidade padrão") },
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = prodPriceText,
+                        onValueChange = { prodPriceText = it },
+                        label = { Text("Valor estimado (R$)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val cleanName = prodName.trim()
+                        if (cleanName.isNotEmpty()) {
+                            val cleanQty = prodQty.trim().ifEmpty { targetProduct.defaultQuantityLabel }
+                            val cleanPrice = parseAislePrice(prodPriceText)
+                            val updatedTpl = targetProduct.copy(
+                                name = cleanName,
+                                defaultQuantityLabel = cleanQty,
+                                estimatedPrice = cleanPrice
+                            )
+                            editedTemplates = editedTemplates.filterNot { it.id == targetProduct.id } + updatedTpl
+                            localAddedByAisleId = localAddedByAisleId.map {
+                                if (it.id == targetProduct.id) updatedTpl else it
+                            }
+                            onEditProductInAisle(
+                                parentAisle.id,
+                                targetProduct.id,
+                                cleanName,
+                                cleanQty,
+                                cleanPrice
+                            )
+                            productToEdit = null
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PurplishBlueBar,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Salvar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { productToEdit = null }) {
+                    Text("Cancelar", color = secondaryText)
+                }
+            }
+        )
+    }
+
     selectedAisle?.let { currentAisle ->
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val templates: List<AisleProductTemplate> = remember(currentAisle.id) {
-            defaultTemplatesForAisle(currentAisle)
+        val registeredForAisle = remember(registeredProductsByAisleId, localAddedByAisleId, currentAisle.id) {
+            val fromParent = registeredProductsByAisleId[currentAisle.id].orEmpty()
+            val fromLocal = localAddedByAisleId.filter { it.aisleId == currentAisle.id }
+            fromParent + fromLocal
+        }
+        val templates: List<AisleProductTemplate> = remember(
+            currentAisle.id,
+            currentAisle.name,
+            registeredForAisle,
+            hiddenTemplateIds,
+            editedTemplates
+        ) {
+            buildCombinedAisleProducts(
+                aisle = currentAisle,
+                registeredProducts = registeredForAisle,
+                hiddenIds = hiddenTemplateIds,
+                editedList = editedTemplates
+            )
         }
         var customItemName by remember(currentAisle.id) { mutableStateOf("") }
         var customItemQty by remember(currentAisle.id) { mutableStateOf("1 un") }
         var customItemPriceText by remember(currentAisle.id) { mutableStateOf("") }
 
         ModalBottomSheet(
-            onDismissRequest = { selectedAisle = null },
+            onDismissRequest = { selectedAisleId = null },
             sheetState = sheetState,
             containerColor = sheetBg,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
@@ -259,7 +595,7 @@ fun AislesRoute(
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    TextButton(onClick = { selectedAisle = null }) {
+                    TextButton(onClick = { selectedAisleId = null }) {
                         Text("Fechar", color = accentLink, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -326,12 +662,7 @@ fun AislesRoute(
                     onClick = {
                         val cleanName = customItemName.trim()
                         if (cleanName.isNotEmpty()) {
-                            val parsedPrice = customItemPriceText
-                                .replace("R$", "", ignoreCase = true)
-                                .replace(",", ".")
-                                .trim()
-                                .toDoubleOrNull()
-                                ?.coerceAtLeast(0.0) ?: 0.0
+                            val parsedPrice = parseAislePrice(customItemPriceText)
                             val qty = customItemQty.trim().ifEmpty { "1 un" }
                             val createdTemplate = AisleProductTemplate(
                                 id = "aisle_custom_${System.currentTimeMillis()}",
@@ -340,6 +671,9 @@ fun AislesRoute(
                                 defaultQuantityLabel = qty,
                                 estimatedPrice = parsedPrice
                             )
+                            localAddedByAisleId = localAddedByAisleId
+                                .filterNot { it.name.equals(cleanName, ignoreCase = true) && it.aisleId == currentAisle.id } +
+                                    createdTemplate
                             onAddProductToShoppingList(currentAisle, createdTemplate)
                             lastAddedMessage = "\"$cleanName\" adicionado em ${currentAisle.name}"
                             customItemName = ""
@@ -365,7 +699,7 @@ fun AislesRoute(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Sugestões do corredor",
+                    text = "Produtos do corredor",
                     color = primaryText,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
@@ -399,6 +733,34 @@ fun AislesRoute(
                                 )
                             }
 
+                            IconButton(
+                                onClick = { productToEdit = currentAisle to product },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = "Editar produto",
+                                    tint = primaryText,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    hiddenTemplateIds = hiddenTemplateIds + product.id
+                                    localAddedByAisleId = localAddedByAisleId.filterNot { it.id == product.id }
+                                    onDeleteProductFromAisle(currentAisle.id, product.id)
+                                },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Excluir produto",
+                                    tint = deleteTint,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
                             Button(
                                 onClick = {
                                     onAddProductToShoppingList(currentAisle, product)
@@ -409,7 +771,7 @@ fun AislesRoute(
                                     containerColor = ForestGreen,
                                     contentColor = Color.White
                                 ),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
@@ -435,6 +797,8 @@ fun AislesScreen(
     onBack: () -> Unit,
     onOpenCreateAisle: () -> Unit,
     onSelectAisle: (MarketAisleCard) -> Unit,
+    onEditAisle: (MarketAisleCard) -> Unit = {},
+    onDeleteAisle: (MarketAisleCard) -> Unit = {},
     onSelectTab: (Int) -> Unit
 ) {
     val screenBg = if (isDarkMode) AislesDarkBg else CreamBackground
@@ -444,10 +808,11 @@ fun AislesScreen(
     val primaryText = if (isDarkMode) AislesDarkTextPrimary else TextPrimary
     val secondaryText = if (isDarkMode) AislesDarkTextSecondary else TextSecondary
     val greenAccent = if (isDarkMode) Color(0xFF6AD49E) else ForestGreen
+    val deleteTint = if (isDarkMode) Color(0xFFFF8A80) else AlertRed
 
     val bottomTabs = listOf(
         AislesBottomTab("Início", Icons.Rounded.Home),
-        AislesBottomTab("Despesa", Icons.Rounded.Inventory2),
+        AislesBottomTab("Despensa", Icons.Rounded.Inventory2),
         AislesBottomTab("Lista", Icons.AutoMirrored.Rounded.FormatListBulleted),
         AislesBottomTab("Métricas", Icons.Rounded.QueryStats),
         AislesBottomTab("Carrinho", Icons.Rounded.ShoppingCart)
@@ -580,6 +945,30 @@ fun AislesScreen(
                                 text = aisle.description,
                                 color = secondaryText,
                                 fontSize = 13.sp
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { onEditAisle(aisle) },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Editar corredor",
+                                tint = primaryText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { onDeleteAisle(aisle) },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Excluir corredor",
+                                tint = deleteTint,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
