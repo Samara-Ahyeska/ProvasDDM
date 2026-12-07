@@ -1,3 +1,9 @@
+<img width="610" height="1356" alt="6" src="https://github.com/user-attachments/assets/b189e4be-d0fc-41a0-ac3a-144034302859" />
+<img width="610" height="1356" alt="5" src="https://github.com/user-attachments/assets/1abe1840-3d2c-4665-beb9-e8810c1df081" />
+<img width="610" height="1356" alt="4" src="https://github.com/user-attachments/assets/9b2e6431-3a9d-4f8b-a998-5e5321d8c4b3" />
+<img width="610" height="1356" alt="3" src="https://github.com/user-attachments/assets/10ded218-6942-4d45-ae8e-7b581c63a8a9" />
+<img width="610" height="1356" alt="2" src="https://github.com/user-attachments/assets/7c10f6ce-c482-4b60-9937-671f81d27be5" />
+<img width="610" height="1356" alt="WhatsApp Image 2026-12-06 at 22 48 54" src="https://github.com/user-attachments/assets/e31b87b5-a725-48db-9bd0-a9f2aeaa32ea" />
 # Em dia
 
 Aplicativo Android para organizar pendências por contexto, com **limite diário de vagas ativas** em cada um. Feito em **Kotlin + Jetpack Compose**, arquitetura **MVVM** e **Firebase** (Authentication + Cloud Firestore).
